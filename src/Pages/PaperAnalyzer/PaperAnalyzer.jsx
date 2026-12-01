@@ -17,6 +17,7 @@ import BackHomeButton from "../../components/BackHomeButton/BackHomeButton";
 import "./PaperAnalyzer.css";
 
 import { API_BASE } from "../../config/apiConfig";
+import { getAuthHeaders } from "../../config/auth";
 
 const sectionIcons = {
   "Paper Snapshot": FiFileText,
@@ -258,6 +259,7 @@ const PaperAnalyzer = () => {
         {
           headers: {
             "Content-Type": "multipart/form-data",
+            ...getAuthHeaders(),
           },
         }
       );

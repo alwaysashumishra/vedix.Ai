@@ -2,7 +2,12 @@ import React, { useContext, useState, useEffect } from "react";
 import "./SettingsModal.css";
 import { ThemeContext } from "../../context/ThemeContext";
 import { assets } from "../../assets/assets";
-import { updateProfileUser, submitStudentVerificationUser } from "../../config/auth";
+import {
+  updateProfileUser,
+  submitStudentVerificationUser,
+  logoutAllSessionsUser,
+  hasValidAuthToken,
+} from "../../config/auth";
 import {
   FiUser,
   FiDroplet,
@@ -852,6 +857,35 @@ const SettingsModal = ({ setShowSettings, profile, setProfile, setShowLogin, ini
                     </button>
                   )}
                 </div>
+
+                {/* Revoke All Active Sessions */}
+                {currentUser && currentUser.email && hasValidAuthToken() && (
+                  <div className="action-card">
+                    <div className="action-card-info">
+                      <div className="action-card-icon">
+                        <FiShield />
+                      </div>
+                      <div>
+                        <span className="action-card-title">Revoke All Active Sessions</span>
+                        <span className="action-card-desc">Invalidate every active login token across all devices immediately.</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="action-btn"
+                      onClick={async () => {
+                        try {
+                          await logoutAllSessionsUser();
+                          executeLogout();
+                        } catch {
+                          showToast("Unable to revoke sessions right now.");
+                        }
+                      }}
+                    >
+                      Sign Out Everywhere
+                    </button>
+                  </div>
+                )}
 
                 {/* Account Logout */}
                 {currentUser && currentUser.email && (

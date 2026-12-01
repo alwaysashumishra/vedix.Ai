@@ -80,9 +80,7 @@ const Sidebar = ({ profile, setProfile }) => {
   } = useContext(Context);
 
   const isAdminUser = () => {
-    if (!profile || !profile.email) return false;
-    const email = profile.email.trim().toLowerCase().replace("..com", ".com");
-    return email === "ashutoshmmishra15@gmail.com" || profile.isAdmin === true;
+    return Boolean(profile && profile.isAdmin === true);
   };
 
   /* LOAD OLD CHAT */

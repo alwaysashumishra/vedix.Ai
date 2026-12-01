@@ -1,23 +1,14 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
-
-const getAllowedAdminEmails = () => {
-  const list = (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((email) => email.trim().toLowerCase().replace("..com", ".com"))
-    .filter(Boolean);
-  if (!list.includes("ashutoshmmishra15@gmail.com")) {
-    list.push("ashutoshmmishra15@gmail.com");
-  }
-  return list;
-};
+import { getJwtSecret } from "./security.js";
+import { getAllowedAdminEmails, isAdminUserRecord } from "./authUser.js";
 
 export const adminAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-    if (!token) {
+    if (!token || token.startsWith("demo_token")) {
       return res.status(401).json({
         success: false,
         message: "Admin login required",
@@ -25,30 +16,62 @@ export const adminAuth = async (req, res, next) => {
     }
 
     const adminEmails = getAllowedAdminEmails();
-
     if (!adminEmails.length) {
       return res.status(500).json({
         success: false,
-        message: "Admin panel is not configured. Add ADMIN_EMAILS in Railway.",
+        message: "Admin access is not configured on the server.",
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select("-password");
+    const decoded = jwt.verify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+      issuer: "vedix.ai",
+      audience: "vedix.ai-client",
+    });
 
-    if (!user || !adminEmails.includes(user.email.toLowerCase())) {
+    if (!decoded?.id) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid admin session",
+      });
+    }
+
+    const user = await User.findById(decoded.id).select("-password -resetOtpHash");
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Admin account not found",
+      });
+    }
+
+    if (user.isBlocked) {
       return res.status(403).json({
         success: false,
-        message: "You are not allowed to access admin panel",
+        message: "Your account has been blocked.",
+      });
+    }
+
+    if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      return res.status(401).json({
+        success: false,
+        message: "Admin session has been revoked. Please sign in again.",
+      });
+    }
+
+    if (!isAdminUserRecord(user)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not allowed to access the admin panel.",
       });
     }
 
     req.adminUser = user;
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({
       success: false,
-      message: "Invalid admin session",
+      message: "Invalid or expired admin session",
     });
   }
 };

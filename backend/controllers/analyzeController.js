@@ -95,16 +95,41 @@ const extractTextFromPDF = async (buffer) => {
   return pages.join("\n\n");
 };
 
+const hasPdfMagicBytes = (buffer) =>
+  Buffer.isBuffer(buffer) &&
+  buffer.length >= 5 &&
+  buffer[0] === 0x25 &&
+  buffer[1] === 0x50 &&
+  buffer[2] === 0x44 &&
+  buffer[3] === 0x46 &&
+  buffer[4] === 0x2d; // %PDF-
+
+const hasDocxMagicBytes = (buffer) =>
+  Buffer.isBuffer(buffer) &&
+  buffer.length >= 4 &&
+  buffer[0] === 0x50 &&
+  buffer[1] === 0x4b &&
+  buffer[2] === 0x03 &&
+  buffer[3] === 0x04; // PK\x03\x04
+
 const extractResumeText = async (file) => {
-  if (file.mimetype === "application/pdf") {
+  const nameLower = (file.originalname || "").toLowerCase();
+
+  if (file.mimetype === "application/pdf" || nameLower.endsWith(".pdf")) {
+    if (!hasPdfMagicBytes(file.buffer)) {
+      throw new Error("Invalid PDF file signature.");
+    }
     return extractTextFromPDF(file.buffer);
   }
 
   if (
     file.mimetype ===
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-    file.originalname.toLowerCase().endsWith(".docx")
+    nameLower.endsWith(".docx")
   ) {
+    if (!hasDocxMagicBytes(file.buffer)) {
+      throw new Error("Invalid DOCX file signature.");
+    }
     const result = await mammoth.extractRawText({
       buffer: file.buffer,
     });
@@ -361,10 +386,20 @@ export const analyzeResearchPaper = async (req, res) => {
       });
     }
 
-    if (req.file.mimetype !== "application/pdf") {
+    if (
+      req.file.mimetype !== "application/pdf" &&
+      !(req.file.originalname || "").toLowerCase().endsWith(".pdf")
+    ) {
       return res.status(400).json({
         success: false,
         message: "Research paper analyzer only accepts PDF files.",
+      });
+    }
+
+    if (!hasPdfMagicBytes(req.file.buffer)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid PDF file signature.",
       });
     }
 

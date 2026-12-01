@@ -49,6 +49,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+
     plan: {
       type: String,
       enum: ["Free", "Pro", "Premium"],
@@ -61,9 +62,49 @@ const userSchema = new mongoose.Schema(
       min: 0,
     },
 
+    isAdmin: {
+      type: Boolean,
+      default: false,
+    },
+
     isBlocked: {
       type: Boolean,
       default: false,
+    },
+
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+    },
+
+    lockUntil: {
+      type: Date,
+      default: null,
+    },
+
+    lastLoginAt: {
+      type: Date,
+      default: null,
+    },
+
+    resetOtpHash: {
+      type: String,
+      default: null,
+    },
+
+    resetOtpExpires: {
+      type: Date,
+      default: null,
+    },
+
+    resetOtpAttempts: {
+      type: Number,
+      default: 0,
     },
 
     lastAdminNote: {
@@ -112,4 +153,3 @@ const userSchema = new mongoose.Schema(
 const User = mongoose.model("User", userSchema);
 
 export default User;
-

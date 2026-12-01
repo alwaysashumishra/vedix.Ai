@@ -14,6 +14,7 @@ import BackHomeButton from "../../components/BackHomeButton/BackHomeButton";
 import "./ResumeAnalyzer.css";
 
 import { API_BASE } from "../../config/apiConfig";
+import { getAuthHeaders } from "../../config/auth";
 
 const slugifyRole = (role) =>
   role
@@ -254,6 +255,7 @@ const ResumeAnalyzer = () => {
         {
           headers: {
             "Content-Type": "multipart/form-data",
+            ...getAuthHeaders(),
           },
         }
       );

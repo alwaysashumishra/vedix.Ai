@@ -1,10 +1,6 @@
-﻿import UsageEvent from "../models/UsageEvent.js";
+import UsageEvent from "../models/UsageEvent.js";
 
 const getRequestIp = (req) => {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.length) {
-    return forwarded.split(",")[0].trim();
-  }
   return req.ip || req.socket?.remoteAddress || "unknown";
 };
 
@@ -14,13 +10,16 @@ export const trackUsage = (type = "api") => (req, res, next) => {
   res.on("finish", () => {
     if (res.statusCode >= 500) return;
 
+    // Strip query parameters to avoid persisting any accidental sensitive query values
+    const cleanPath = (req.originalUrl || "").split("?")[0].slice(0, 200);
+
     UsageEvent.create({
       type,
-      path: req.originalUrl,
+      path: cleanPath,
       method: req.method,
       statusCode: res.statusCode,
       ip: getRequestIp(req),
-      userAgent: req.headers["user-agent"] || "",
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 250),
       durationMs: Date.now() - startedAt,
     }).catch(() => {});
   });

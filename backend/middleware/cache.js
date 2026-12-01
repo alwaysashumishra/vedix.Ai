@@ -41,8 +41,8 @@ export const clearCache = (key = null) => {
  */
 export const cacheMiddleware = (ttlSeconds = 60) => {
   return (req, res, next) => {
-    // Only cache GET requests
-    if (req.method !== "GET") return next();
+    // Only cache unauthenticated public GET requests to prevent cross-user data leakage
+    if (req.method !== "GET" || req.headers.authorization) return next();
 
     const cacheKey = req.originalUrl || req.url;
     const cachedData = getCache(cacheKey);

@@ -29,6 +29,7 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
   const [dob, setDob] = useState("");
   const [email, setemail] = useState("");
   const [password, setpassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPasswordText, setShowPasswordText] = useState(false);
   const [showPasswordRules, setShowPasswordRules] = useState(false);
@@ -38,7 +39,11 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
   const [termsAccepted, setTermsAccepted] = useState(true);
 
   const saveSession = (data) => {
-    localStorage.setItem("token", data.token || "demo_token_123");
+    if (!data?.token || !data?.user || data.token.startsWith("demo_token")) {
+      setErrorMsg("Authentication failed: invalid server session token.");
+      return;
+    }
+    localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
     setProfile(data.user);
     setShowLogin(false);
@@ -65,15 +70,20 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
   };
 
   const handleDemoLogin = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     const demoUser = {
       username: "Guest Explorer",
       name: "Guest",
       surname: "User",
       email: "guest@vedix.ai",
-      plan: "free",
+      plan: "Free",
+      isGuest: true,
+      isAdmin: false,
       profilePic: assets.user_icon,
     };
-    saveSession({ token: "demo_token_guest_mode", user: demoUser });
+    setProfile(demoUser);
+    setShowLogin(false);
   };
 
   const validatePassword = (pass) => {
@@ -101,7 +111,7 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
       return;
     }
 
-    if (currstate === "signup") {
+    if (currstate === "signup" || currstate === "forgot") {
       const passError = validatePassword(password);
       if (passError) {
         setErrorMsg(passError);
@@ -124,6 +134,11 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
         });
         saveSession(data);
       } else if (currstate === "forgot") {
+        if (!currentPassword) {
+          setErrorMsg("Please enter your current password to verify your identity.");
+          setLoading(false);
+          return;
+        }
         if (password !== confirmPassword) {
           setErrorMsg("Passwords do not match!");
           setLoading(false);
@@ -132,11 +147,13 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
 
         const data = await resetPasswordUser({
           email,
+          currentPassword,
           newPassword: password,
         });
 
-        alert(data.message || "Password reset successfully!");
+        alert(data.message || "Password updated successfully!");
         switchState("login");
+        setCurrentPassword("");
         setpassword("");
         setConfirmPassword("");
       } else {
@@ -430,6 +447,20 @@ const LoginPopUp = ({ setShowLogin, setProfile }) => {
                   onChange={(e) => setemail(e.target.value)}
                 />
               </div>
+
+              {/* Current Password for Verified Reset */}
+              {currstate === "forgot" && (
+                <div className="vertex-form-field">
+                  <label>Current Password (Verification)</label>
+                  <input
+                    type="password"
+                    placeholder="Enter your current password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                </div>
+              )}
 
               {/* Password Input */}
               <div className="vertex-form-field">

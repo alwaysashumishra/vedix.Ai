@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import mongoose from "mongoose";
 import os from "os";
 import { clearCache } from "../middleware/cache.js";
+import { escapeRegex } from "../middleware/security.js";
 
 const CONFIG_KEY = "site-settings";
 
@@ -205,8 +206,10 @@ export const getAdminUsers = async (req, res) => {
       query.isBlocked = false;
     }
 
-    if (search) {
-      const searchRegex = new RegExp(search.trim(), "i");
+    const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+
+    if (typeof search === "string" && search.trim()) {
+      const searchRegex = new RegExp(escapeRegex(search.trim().slice(0, 64)), "i");
       query.$or = [
         { username: searchRegex },
         { email: searchRegex },
@@ -217,8 +220,8 @@ export const getAdminUsers = async (req, res) => {
 
     const users = await User.find(query)
       .sort({ createdAt: -1 })
-      .limit(Number(limit))
-      .select("username name surname email profilePic googleId plan credits isBlocked isAdmin lastAdminNote createdAt updatedAt");
+      .limit(safeLimit)
+      .select("username name surname email profilePic plan credits isBlocked isAdmin lastAdminNote createdAt updatedAt");
 
     res.json({ success: true, count: users.length, users });
   } catch (error) {
@@ -229,6 +232,14 @@ export const getAdminUsers = async (req, res) => {
 
 export const deleteAdminUser = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid user ID" });
+    }
+
+    if (req.params.id === req.adminUser?._id?.toString()) {
+      return res.status(400).json({ success: false, message: "You cannot delete your own admin account." });
+    }
+
     const user = await User.findByIdAndDelete(req.params.id);
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });
@@ -298,19 +309,46 @@ export const updateAdminConfig = async (req, res) => {
 export const getPublicConfig = async (_req, res) => {
   try {
     const config = await getConfigDocument();
+    const safePublicConfig = {
+      siteNotice: config.siteNotice,
+      noticeType: config.noticeType,
+      maintenanceMode: config.maintenanceMode,
+      maintenanceMessage: config.maintenanceMessage,
+      enableVoiceInput: config.enableVoiceInput,
+      enableVoicePlayback: config.enableVoicePlayback,
+      enableVisionUploads: config.enableVisionUploads,
+      exploreHeadline: config.exploreHeadline,
+      resumeCta: config.resumeCta,
+      researchCta: config.researchCta,
+      moduleSettings: config.moduleSettings,
+      defaultSignupCredits: config.defaultSignupCredits,
+      freeDailyLimit: config.freeDailyLimit,
+      proPlanPrice: config.proPlanPrice,
+      proPlanCredits: config.proPlanCredits,
+      premiumPlanPrice: config.premiumPlanPrice,
+      premiumPlanCredits: config.premiumPlanCredits,
+      upiId: config.upiId,
+      payeeName: config.payeeName,
+    };
     res.json({
       success: true,
-      config,
+      config: safePublicConfig,
     });
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: "Unable to load public settings" });
   }
 };
 
 export const updateAdminUser = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid user ID" });
+    }
+
+    const isSelf = req.params.id === req.adminUser?._id?.toString();
     const allowedPlans = ["Free", "Pro", "Premium"];
     const updates = {};
+    const inc = {};
 
     if (Object.prototype.hasOwnProperty.call(req.body, "plan")) {
       if (!allowedPlans.includes(req.body.plan)) {
@@ -324,10 +362,19 @@ export const updateAdminUser = async (req, res) => {
     }
 
     if (Object.prototype.hasOwnProperty.call(req.body, "isBlocked")) {
+      if (isSelf && Boolean(req.body.isBlocked)) {
+        return res.status(400).json({ success: false, message: "You cannot block your own admin account." });
+      }
       updates.isBlocked = Boolean(req.body.isBlocked);
+      if (updates.isBlocked) {
+        inc.tokenVersion = 1;
+      }
     }
 
     if (Object.prototype.hasOwnProperty.call(req.body, "isAdmin")) {
+      if (isSelf && !Boolean(req.body.isAdmin)) {
+        return res.status(400).json({ success: false, message: "You cannot remove your own admin role." });
+      }
       updates.isAdmin = Boolean(req.body.isAdmin);
     }
 
@@ -335,10 +382,12 @@ export const updateAdminUser = async (req, res) => {
       updates.lastAdminNote = String(req.body.lastAdminNote || "").slice(0, 280);
     }
 
-    const user = await User.findByIdAndUpdate(req.params.id, updates, {
+    const updateDoc = Object.keys(inc).length ? { $set: updates, $inc: inc } : { $set: updates };
+
+    const user = await User.findByIdAndUpdate(req.params.id, updateDoc, {
       returnDocument: "after",
       runValidators: true,
-    }).select("username name surname email profilePic googleId plan credits isBlocked isAdmin lastAdminNote createdAt updatedAt");
+    }).select("username name surname email profilePic plan credits isBlocked isAdmin lastAdminNote createdAt updatedAt");
 
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });
@@ -443,6 +492,9 @@ export const getStudentRequests = async (req, res) => {
 export const reviewStudentRequest = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid user ID" });
+    }
     const { action, rejectReason } = req.body;
 
     if (!["approve", "reject"].includes(action)) {

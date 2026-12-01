@@ -1,13 +1,9 @@
 import axios from "axios";
 import { API_BASE } from "./apiConfig";
+import { getAuthHeaders } from "./auth";
 
 const ADMIN_API = `${API_BASE}/admin`;
 const PAYMENTS_API = `${API_BASE}/payments`;
-
-const getAuthHeaders = () => {
-  const token = localStorage.getItem("token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
 
 export const getAdminSummary = async () => {
   const response = await axios.get(`${ADMIN_API}/summary`, {
